@@ -1,5 +1,5 @@
 /* 艾宾浩斯单词本 Service Worker：缓存壳（app-shell），数据永远走网络 */
-var CACHE = "ehvocab-v4";
+var CACHE = "ehvocab-v5";
 var SHELL = ["./", "./index.html", "./manifest.json", "./icon-192.png", "./icon-512.png"];
 
 self.addEventListener("install", function (e) {
