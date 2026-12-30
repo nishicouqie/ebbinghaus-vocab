@@ -545,7 +545,7 @@
     <div class="logo">📚</div>
     <div>
       <div class="app-title">艾宾浩斯单词本</div>
-      <div class="tagline">把遗忘曲线踩在脚下 · 复习间隔 1·2·4·7·15 · 三十日终检 · v5.9</div>
+      <div class="tagline">把遗忘曲线踩在脚下 · 复习间隔 1·2·4·7·15 · 三十日终检 · v6.0</div>
     </div>
     <button class="tts-mute" data-act="tts-mute" id="tts-mute" title="朗读开启中，点击静音">🔊</button>
   </header>
@@ -1991,7 +1991,10 @@ function undoBarHTML(){
 }
 
 /* ---------- 评分核心 ---------- */
-/* 认识卡 → 默写卡（v5.9）：属于提高考查要求，不是“忘了”，不计二次遗忘、不重置复习进度 */
+/* 认识卡 → 默写卡：属于提高考查要求，不是“忘了”，不计二次遗忘（relearn 不变）。
+   进度回退（v6.0）：第1~2轮减1轮（下限第1轮，stage=0）；第3~5轮减2轮；
+   终检阶段（stage=5）归中段减2轮；已毕业（stage>=6）减3轮。
+   到期日按目标 stage 对应的标准间隔 GAPS[newStage] 从今日重排；待学中保持待学。 */
 function applyCardContent(c,inn){
   c.type=inn.type;c.answer=inn.answer||"";c.phonetic=inn.phonetic||"";c.meaning=inn.meaning||"";
   c.past=inn.past||"";c.participle=inn.participle||"";
@@ -2002,6 +2005,17 @@ function applyCardContent(c,inn){
 }
 function upgradeToSpell(c,inn){
   applyCardContent(c,inn);
+  if(c.status==="pool"||c.stage==null){
+    c.status="pool";c.stage=null;c.due=null;
+  }else{
+    var s=Math.max(0,Math.floor(c.stage||0)),steps;
+    if(s<=1)steps=1;
+    else if(s<=5)steps=2;
+    else steps=3;
+    c.stage=clamp(s-steps,0,5);
+    c.status="active";
+    c.due=addDaysStr(todayStr(),GAPS[c.stage]);
+  }
   c.rev=(c.rev||0)+1;c.editedAt=Date.now();
 }
 /* 二次遗忘标记：内容用最新导入替换，进入 1·1·1·1·2·4·7·15 重学节奏 */
@@ -3469,7 +3483,7 @@ function importBulk(){
   var base=Date.now();
   var goods=items.filter(function(x){return !!x.card;});
   dupQueue=[];dupDecisions={};
-  /* 先导入无重复的；认识卡→默写卡直接升级保留进度；其余 stage>=3 重复进二次遗忘 */
+  /* 先导入无重复的；认识卡→默写卡直接升级并回退进度；其余 stage>=3 重复进二次遗忘 */
   var nonDup=goods.filter(function(x){
     var ex=findDup(x.card.word,null);
     if(!ex)return true;
@@ -3498,7 +3512,7 @@ function importBulk(){
 }
 function openDupModal(){
   var h='<div class="modal-head"><h3>🔍 发现 '+dupQueue.length+" 个重复单词</h3></div>"+
-    '<p class="hint">下面是导入内容与词库现有卡片的对比。每个词你自己决定：用导入版<b>覆盖</b>旧卡（复习进度保留），还是<b>跳过</b>保留现状。已有认识卡再次以默写卡导入时会直接升级卡型、保留进度，不判二次遗忘。</p>';
+    '<p class="hint">下面是导入内容与词库现有卡片的对比。每个词你自己决定：用导入版<b>覆盖</b>旧卡（复习进度保留），还是<b>跳过</b>保留现状。已有认识卡再次以默写卡导入时会直接升级卡型、按规则回退进度，不判二次遗忘。</p>';
   h+=dupQueue.map(function(d,i){
     var inn=d.incoming,ex=d.existing;
     var sentsTxt=function(list){list=list||[];return list.map(function(s){return s.en;}).join(" ／ ")||"—";};
@@ -3660,7 +3674,8 @@ function submitOne(){
     if(dup.type==="recog"&&type==="spell"){
       upgradeToSpell(dup,{type:type,answer:answer,past:past,participle:part,phonetic:$("f-pho").value.trim(),meaning:mean,sents:collectSents("f"),note:$("f-note").value.trim()});
       save();renderChips();
-      var upTip=dup.status==="pool"?"仍保留在待学队列，开课即按默写卡学习":"保留原复习进度（当前第 "+((dup.stage||0)+1)+" 轮）";
+      var upGap=dup.due?diffDays(dup.due,todayStr()):0;
+      var upTip=dup.status==="pool"?"仍保留在待学队列，开课即按默写卡学习":"复习进度已回退至第 "+(dup.stage+1)+" 轮（"+(upGap===1?"明天到期":upGap+" 天后到期")+"）";
       fb.innerHTML='<div class="summary-box">⬆️ 「'+esc(word)+'」已由<b>认识卡升级为默写卡</b>（提高要求，不计二次遗忘）——释义与例句已更新，'+upTip+'。</div>';
       $("f-word").value="";$("f-pho").value="";$("f-mean").value="";$("f-note").value="";$("f-answer").value="";$("f-past").value="";$("f-participle").value="";
       for(var ui=1;ui<=4;ui++){var ua=$("f-sent-"+ui),uc=$("f-sentcn-"+ui);if(ua)ua.value="";if(uc)uc.value="";}
